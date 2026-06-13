@@ -7,6 +7,27 @@ from pathlib import Path
 from app.models import TermEntry, DomainEnum, MatchResult
 
 
+LATIN_LANGUAGES = {'en', 'fr', 'de', 'es', 'ru', 'ar', 'ko'}
+
+
+def is_latin_lang(lang: str) -> bool:
+    return lang in LATIN_LANGUAGES
+
+
+def build_term_pattern(term: str, lang: str) -> re.Pattern:
+    escaped = re.escape(term)
+    if is_latin_lang(lang):
+        pattern = r'(?<!\w)' + escaped + r'(?!\w)'
+    else:
+        pattern = escaped
+    return re.compile(pattern, re.IGNORECASE)
+
+
+def term_exists_in_text(term: str, text: str, lang: str) -> bool:
+    pattern = build_term_pattern(term, lang)
+    return bool(pattern.search(text))
+
+
 class TermLink:
     def __init__(self):
         self._terms: Dict[str, TermEntry] = {}
@@ -34,7 +55,7 @@ class TermLink:
                 continue
             if domain and term.domain and term.domain != domain:
                 continue
-            if re.search(re.escape(term.source_term), text, re.IGNORECASE):
+            if term_exists_in_text(term.source_term, text, source_lang):
                 found.append(term)
         found.sort(key=lambda x: -len(x.source_term))
         return found
@@ -45,7 +66,7 @@ class TermLink:
         terms = self.find_terms_in_text(source_text, source_lang, target_lang, domain)
         errors = []
         for term in terms:
-            if not re.search(re.escape(term.target_term), target_text):
+            if not term_exists_in_text(term.target_term, target_text, target_lang):
                 errors.append({
                     "source_term": term.source_term,
                     "expected_target": term.target_term,
@@ -65,18 +86,13 @@ class TermLink:
         overrides = []
         modified_target = match_result.target_text
         for term in terms:
-            pattern = re.compile(re.escape(term.source_term), re.IGNORECASE)
-            if pattern.search(match_result.source_text):
-                term.usage_count += 1
-                modified_target = re.sub(
-                    r'\b' + re.escape(term.target_term) + r'\b',
-                    term.target_term,
-                    modified_target
-                )
-                overrides.append({
-                    "source": term.source_term,
-                    "target": term.target_term
-                })
+            term.usage_count += 1
+            target_pattern = build_term_pattern(term.target_term, target_lang)
+            modified_target = target_pattern.sub(term.target_term, modified_target)
+            overrides.append({
+                "source": term.source_term,
+                "target": term.target_term
+            })
 
         if overrides:
             match_result.target_text = modified_target

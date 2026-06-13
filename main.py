@@ -3,7 +3,7 @@ from datetime import datetime
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Query
+from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, JSONResponse
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -119,6 +119,12 @@ async def create_tu(tu: TranslationUnit):
     return saved_tu
 
 
+@app.get("/api/v1/tus/versions")
+async def get_tu_versions(source_text: str, source_lang: str, target_lang: str):
+    versions = workflow.get_tu_versions(source_text, source_lang, target_lang)
+    return {"count": len(versions), "versions": versions}
+
+
 @app.get("/api/v1/tus/{tu_id}", response_model=TranslationUnit)
 async def get_tu(tu_id: str):
     tu = tu_storage.get_tu(tu_id)
@@ -147,12 +153,6 @@ async def list_tus(
     if target_lang:
         tus = [t for t in tus if t.target_lang == target_lang]
     return {"count": len(tus), "tus": tus}
-
-
-@app.get("/api/v1/tus/versions")
-async def get_tu_versions(source_text: str, source_lang: str, target_lang: str):
-    versions = workflow.get_tu_versions(source_text, source_lang, target_lang)
-    return {"count": len(versions), "versions": versions}
 
 
 @app.post("/api/v1/align", response_model=AlignmentResult)
@@ -191,12 +191,12 @@ async def import_aligned(
 @app.post("/api/v1/import/csv", response_model=ImportResult)
 async def import_csv(
     file: UploadFile = File(...),
-    source_lang: str = "en",
-    target_lang: str = "zh",
-    project_id: str = "default",
-    translator_id: str = "system",
-    domain: DomainEnum = DomainEnum.GENERAL,
-    has_header: bool = True
+    source_lang: str = Form("en"),
+    target_lang: str = Form("zh"),
+    project_id: str = Form("default"),
+    translator_id: str = Form("system"),
+    domain: DomainEnum = Form(DomainEnum.GENERAL),
+    has_header: bool = Form(True)
 ):
     content = await file.read()
     csv_content = content.decode('utf-8-sig')
@@ -209,9 +209,9 @@ async def import_csv(
 @app.post("/api/v1/import/tmx", response_model=ImportResult)
 async def import_tmx(
     file: UploadFile = File(...),
-    project_id: str = "default",
-    translator_id: str = "system",
-    domain: DomainEnum = DomainEnum.GENERAL
+    project_id: str = Form("default"),
+    translator_id: str = Form("system"),
+    domain: DomainEnum = Form(DomainEnum.GENERAL)
 ):
     content = await file.read()
     tmx_content = content.decode('utf-8')
@@ -285,7 +285,7 @@ async def get_top_terms(limit: int = Query(10, ge=1, le=50)):
 @app.post("/api/v1/import/terms/csv", response_model=ImportResult)
 async def import_terms_csv(
     file: UploadFile = File(...),
-    has_header: bool = True
+    has_header: bool = Form(True)
 ):
     content = await file.read()
     csv_content = content.decode('utf-8-sig')

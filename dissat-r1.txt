@@ -1,0 +1,3 @@
+1. /tus/versions 这个端点压根进不去——它的 path 跟在 /tus/{tu_id} 后面注册，FastAPI 路由匹配先撞上 {tu_id} 把 "versions" 当 tu_id 找，找不到就 404。同一个 source 多个版本译文的查阅接口整条断掉，翻译员在 CAT 工具里看不到候选排序，命中 Top1 之外全被吞。
+2. /import/csv 和 /import/tmx 那些 project_id / translator_id / has_header 非 file 字段在 OpenAPI schema 里全是 in:query 不是 form 字段，Trados/MemoQ 客户端用 multipart 上传时这些参数全被默认值吞掉——project_id 永远是 default、translator_id 永远是 system。客户给过来的整本记忆库会全部灌到 default 项目里，下次跨项目合并直接错乱。
+3. 术语一致性检查两边都不严：source_term 用 re.escape + substring 匹配，"indemnifier" 包含 "indemnify" 这种子串会误触发术语查找，但目标语言反查"赔偿"在 target 里没出现时该报 400 却不报——测试 "indemnifier" + "担保方" 这种源文有子串、译文是错误译法的 TU 直接 201 入库，错误术语污染整个 TM 库。另外 import_aligned 的 422 校验、/import/csv 缺 quality_score 列硬塞默认 0.5、import_tmx 字段同名 lang 取错顺序、并发写没任何锁——这几条都是基础稳定性问题，麻烦一并修一下。
